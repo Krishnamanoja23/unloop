@@ -11,13 +11,13 @@ import app
 
 
 def run_tests():
-    # 1. GET /api/ai status reflects configured keys
+    # 1. GET /api/ai status hides configured provider details
     status, data = app.handle_get({})
-    assert status == 200 and data == {"ok": False, "providers": []}
+    assert status == 200 and data == {"ok": False}
 
     env = {"GROQ_API_KEY": "g-key", "GEMINI_API_KEY": "gem-key", "CEREBRAS_API_KEY": "c-key"}
     status, data = app.handle_get(env)
-    assert status == 200 and data == {"ok": True, "providers": ["gemini", "groq", "cerebras"]}
+    assert status == 200 and data == {"ok": True}
 
     # 2. normalize_messages extracts UNLOOP's leading rules prompt and merges repeats
     sys_p, turns = app.normalize_messages([
@@ -43,9 +43,7 @@ def run_tests():
     with mock.patch.object(app, "http_json", side_effect=fake_http):
         status, res = app.handle_post({"messages": [{"role": "user", "content": "2+2?"}]}, env)
         assert status == 200
-        assert res["text"] == "Answer: 4"
-        assert res["provider"] == "groq"
-        assert res["truncated"] is False
+        assert res == {"text": "Answer: 4", "truncated": False}
 
     # 4. Image request skips text-only providers and errors cleanly if none support vision
     status, res = app.handle_post(
@@ -59,19 +57,26 @@ def run_tests():
             {"messages": [{"role": "user", "content": "solve"}], "image": "abc123"},
             {"CEREBRAS_API_KEY": "c-key", "GROQ_API_KEY": "g-key"},
         )
-        assert status == 200 and res["provider"] == "groq"
+        assert status == 200 and res == {"text": "Answer: 4", "truncated": False}
 
-    # 5. Refusal does not fall back to another provider
+    # 5. Refusal does not fall back and hides raw upstream error details
     called = []
 
     def fake_refuse(url, payload, headers=None, timeout=35):
         called.append(url)
-        raise app.AIError("refused", "blocked", 400)
+        raise app.AIError("refused", "secret upstream policy trace", 400)
 
     with mock.patch.object(app, "http_json", side_effect=fake_refuse):
         status, res = app.handle_post({"messages": [{"role": "user", "content": "bad"}]}, env)
-        assert status == 400 and res["code"] == "refused"
+        assert status == 400 and res == {"code": "refused", "message": "Request refused"}
         assert len(called) == 1
+
+    def fake_fail(url, payload, headers=None, timeout=35):
+        raise app.AIError("upstream_error", "HTTP 500: api.groq.com secret body", 502)
+
+    with mock.patch.object(app, "http_json", side_effect=fake_fail):
+        status, res = app.handle_post({"messages": [{"role": "user", "content": "hi"}]}, env)
+        assert status == 502 and res == {"code": "upstream_error", "message": "AI request failed"}
 
     # 6. Live ephemeral HTTP server serves HTML and /api/ai
     srv = ThreadingHTTPServer(("127.0.0.1", 0), app.UnloopHandler)
@@ -86,7 +91,7 @@ def run_tests():
         with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-key"}, clear=False):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ai") as r:
                 info = json.loads(r.read().decode("utf-8"))
-                assert r.status == 200 and info["ok"] is True and "openrouter" in info["providers"]
+                assert r.status == 200 and info == {"ok": True}
     finally:
         srv.shutdown()
         srv.server_close()

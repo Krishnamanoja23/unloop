@@ -264,9 +264,19 @@ def build_providers(env=None):
     return [(name, defs[name]) for name in order if name in defs and defs[name]["enabled"]]
 
 
+_PUBLIC_ERRORS = {
+    "capability_disabled": "AI service unavailable",
+    "images_unavailable": "Image requests are unavailable",
+    "image_rejected": "Invalid image payload",
+    "rate_limited": "Rate limit reached",
+    "refused": "Request refused",
+    "empty_completion": "Empty response",
+    "upstream_error": "AI request failed",
+}
+
+
 def handle_get(env=None):
-    providers = [name for name, _ in build_providers(env)]
-    return 200, {"ok": len(providers) > 0, "providers": providers}
+    return 200, {"ok": bool(build_providers(env))}
 
 
 def handle_post(payload, env=None):
@@ -275,7 +285,7 @@ def handle_post(payload, env=None):
 
     providers = build_providers(env)
     if not providers:
-        return 503, {"code": "capability_disabled", "message": "No AI API keys configured"}
+        return 503, {"code": "capability_disabled", "message": _PUBLIC_ERRORS["capability_disabled"]}
 
     try:
         system_prompt, turns = normalize_messages(payload.get("messages"))
@@ -286,24 +296,24 @@ def handle_post(payload, env=None):
     image_b64 = payload.get("image")
     if image_b64 is not None:
         if not isinstance(image_b64, str) or not image_b64.strip():
-            return 400, {"code": "image_rejected", "message": "Invalid image payload"}
+            return 400, {"code": "image_rejected", "message": _PUBLIC_ERRORS["image_rejected"]}
         image_b64 = image_b64.strip()
         providers = [(n, p) for n, p in providers if p["vision"]]
         if not providers:
-            return 400, {"code": "images_unavailable", "message": "No vision-capable provider configured"}
+            return 400, {"code": "images_unavailable", "message": _PUBLIC_ERRORS["images_unavailable"]}
 
     last_err = None
-    for name, p in providers:
+    for _, p in providers:
         try:
             res = p["call"](system_prompt, turns, tier, image_b64)
-            return 200, {"text": res["text"], "truncated": bool(res.get("truncated")), "provider": name}
+            return 200, {"text": res["text"], "truncated": bool(res.get("truncated"))}
         except AIError as e:
             if e.code == "refused":
-                return e.status, {"code": e.code, "message": e.message}
+                return e.status, {"code": e.code, "message": _PUBLIC_ERRORS["refused"]}
             last_err = e
 
-    err = last_err or AIError("upstream_error", "All providers failed", 502)
-    return err.status, {"code": err.code, "message": err.message}
+    err = last_err or AIError("upstream_error", _PUBLIC_ERRORS["upstream_error"], 502)
+    return err.status, {"code": err.code, "message": _PUBLIC_ERRORS.get(err.code, _PUBLIC_ERRORS["upstream_error"])}
 
 
 def send_json(handler, status, obj):
