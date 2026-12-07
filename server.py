@@ -125,16 +125,16 @@ def delatex(t):
     t = re.sub(r"\\\[|\\\]|\\\(|\\\)|\$\$", "", t)
     t = re.sub(r"\\\\\s*$", "", t, flags=re.M)           # line breaks inside aligned blocks
     t = t.replace("&=", "=").replace("&", "")  if "\\" in t and "&=" in t else t
-    t = re.sub(r"\\(?:text|mathrm|mathbf|mathit|operatorname|boxed)\{([^{}]*)\}", r"\1", t)
-    t = re.sub(r"\^\{([A-Za-z])\}", r"^\1", t)              # e^{x} -> e^x
-    for _ in range(4):                                      # nested roots and fractions, innermost first
+    for _ in range(5):                                      # innermost braces first, so nesting works
+        t = re.sub(r"\\(?:text|mathrm|mathbf|mathit|operatorname|boxed)\{([^{}]*)\}", r"\1", t)
+        t = re.sub(r"\^\{([0-9+\-n]+)\}|\^([0-9])", lambda m: (m.group(1) or m.group(2)).translate(_SUP), t)
+        t = re.sub(r"\^\{([A-Za-z])\}", r"^\1", t)          # e^{x} -> e^x
+        t = re.sub(r"_\{([^{}]*)\}", r"_\1", t)
         t = re.sub(r"\\sqrt\{([^{}]*)\}", r"√(\1)", t)
         t = re.sub(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)", t)
+        t = re.sub(r"\^\{([^{}]*)\}", r"^(\1)", t)
     t = re.sub(r"\\([a-zA-Z]+)(?![a-zA-Z])", lambda m: _SYMBOLS.get(m.group(1), m.group(0)), t)
     t = re.sub(r"\\[,;:! ]", " ", t)
-    t = re.sub(r"\^\{([0-9+\-n]+)\}|\^([0-9])", lambda m: (m.group(1) or m.group(2)).translate(_SUP), t)
-    t = re.sub(r"\^\{([^{}]*)\}", r"^(\1)", t)
-    t = re.sub(r"_\{([^{}]*)\}", r"_\1", t)
     t = re.sub(r"\((\d+(?:\.\d+)?|[A-Za-z])\)/", r"\1/", t)   # (50)/(3) -> 50/3, but (2a) keeps its brackets
     t = re.sub(r"/\((\d+(?:\.\d+)?|[A-Za-z])\)", r"/\1", t)
     t = re.sub(r"(?<=\S)[ \t]{2,}(?=\S)", " ", t)
