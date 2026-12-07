@@ -71,14 +71,16 @@ export function delatex(t) {
   if (t.includes("&=")) t = t.split("&=").join("=").split("&").join("");
   t = t.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|boxed)\{([^{}]*)\}/g, "$1");
   t = t.replace(/\^\{([A-Za-z])\}/g, "^$1");
-  for (let i = 0; i < 4; i++) t = t.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "($1)/($2)");
-  t = t.replace(/\\sqrt\{([^{}]*)\}/g, "√($1)");
+  for (let i = 0; i < 4; i++) {   // nested roots and fractions, innermost first
+    t = t.replace(/\\sqrt\{([^{}]*)\}/g, "√($1)");
+    t = t.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "($1)/($2)");
+  }
   t = t.replace(/\\([a-zA-Z]+)(?![a-zA-Z])/g, (m, w) => (w in SYMBOLS ? SYMBOLS[w] : m));
   t = t.replace(/\\[,;:! ]/g, " ");
   t = t.replace(/\^\{([0-9+\-n]+)\}|\^([0-9])/g, (m, a, b) => sup(a || b));
   t = t.replace(/\^\{([^{}]*)\}/g, "^($1)");
   t = t.replace(/_\{([^{}]*)\}/g, "_$1");
-  t = t.replace(/\(([A-Za-z0-9.²³]+)\)\/\(([A-Za-z0-9.²³]+)\)/g, "$1/$2");
+  t = t.replace(/\((\d+(?:\.\d+)?|[A-Za-z])\)\//g, "$1/").replace(/\/\((\d+(?:\.\d+)?|[A-Za-z])\)/g, "/$1");   // (50)/(3) -> 50/3, but (2a) keeps its brackets
   t = t.replace(/(?<=\S)[ \t]{2,}(?=\S)/g, " ");
   t = t.replace(/[ \t]+\n/g, "\n");
   return t.replace(/\n{3,}/g, "\n\n");
