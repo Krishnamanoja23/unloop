@@ -66,8 +66,8 @@ export function delatex(t) {
   t = t.replace(/(?<=\S)[ \t]{2,}(?=\S)/g, " ");
   if (!t.includes("\\")) return t;
   t = t.replace(/\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}/g, "");
+  t = t.replace(/\\\\(\[[0-9.]+[a-z]*\])?[ \t]*$/gm, "");   // line breaks (\\ or \\[4pt]) in aligned blocks
   t = t.replace(/\\\[|\\\]|\\\(|\\\)/g, "");
-  t = t.replace(/\\\\\s*$/gm, "");
   if (t.includes("&=")) t = t.split("&=").join("=").split("&").join("");
   for (let i = 0; i < 5; i++) {   // innermost braces first, so nesting works
     t = t.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|boxed)\{([^{}]*)\}/g, "$1");

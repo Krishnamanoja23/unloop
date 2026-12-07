@@ -122,8 +122,8 @@ def delatex(t):
     if "\\" not in t:
         return t
     t = re.sub(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}", "", t)
+    t = re.sub(r"\\\\(\[[0-9.]+[a-z]*\])?[ \t]*$", "", t, flags=re.M)   # line breaks (\\ or \\[4pt]) in aligned blocks
     t = re.sub(r"\\\[|\\\]|\\\(|\\\)|\$\$", "", t)
-    t = re.sub(r"\\\\\s*$", "", t, flags=re.M)           # line breaks inside aligned blocks
     t = t.replace("&=", "=").replace("&", "")  if "\\" in t and "&=" in t else t
     for _ in range(5):                                      # innermost braces first, so nesting works
         t = re.sub(r"\\(?:text|mathrm|mathbf|mathit|operatorname|boxed)\{([^{}]*)\}", r"\1", t)
