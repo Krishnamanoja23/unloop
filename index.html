@@ -2355,7 +2355,13 @@
       function loadS() { try { const r = localStorage.getItem(KEY); if (r) return JSON.parse(r) } catch (e) { } return mem }
       let S = Object.assign(defState(), loadS() || {});
       if (S.themeV !== 3) { S.theme = 'sakura'; S.themeV = 3 }
-      function persist() { mem = S; try { localStorage.setItem(KEY, JSON.stringify(S)); return true } catch (e) { return false } }
+      let saveWarnAt = 0;
+      function persist() {
+        mem = S; try { localStorage.setItem(KEY, JSON.stringify(S)); return true } catch (e) {
+          if (Date.now() - saveWarnAt > 30000) { saveWarnAt = Date.now(); toast('Couldn’t save on this device. Storage is full. Try removing some pictures.') }
+          return false
+        }
+      }
       const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const $ = (s, r) => (r || document).querySelector(s);
       const today = () => new Date().toLocaleDateString('en-CA');
@@ -2975,7 +2981,7 @@
       let F = { dur: 600, left: 600, run: false, end: 0, done: false, room: null, started: false, mins: 0, brk: 0, nb: 0 }, fiv = null;
       const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
       function fUpdate() { const t = $('#ftime'); if (t) t.textContent = mmss(F.left); const r = $('#fring'); if (r) r.style.setProperty('--p', ((F.dur - F.left) / F.dur * 100).toFixed(1)) }
-      function fTick() { if (!F.run) return; F.left = Math.max(0, Math.ceil((F.end - Date.now()) / 1000)); fUpdate(); if (F.left <= 0) { fComplete(F.dur / 60); return } if (F.brk) { const el = F.dur - F.left; if (el >= (F.nb + 1) * F.brk * 60) { F.nb++; ACT.fpause(); toast('Break time. Stretch, sip water, then resume when ready.') } } }
+      function fTick() { if (!F.run) return; F.left = Math.max(0, Math.ceil((F.end - Date.now()) / 1000)); fUpdate(); if (F.left <= 0) { fComplete(F.dur / 60); return } if (F.brk) { const el = F.dur - F.left; if (el >= (F.nb + 1) * F.brk * 60) { F.nb++; F.left = Math.max(1, F.left); F.run = false; clearInterval(fiv); pushPresence(); if (cur().r === 'focus') render(); toast('Break time. Stretch, sip water, then resume when ready.') } } }
       function fComplete(mins) {
         clearInterval(fiv); F.run = false; F.done = true; F.started = false; F.mins = Math.max(1, Math.round(mins)); S.stat.sessions = S.stat.sessions || 0; award(10, 'sessions');
         if (!S.sessions) S.sessions = []; S.sessions.push({ id: uid(), date: today(), mins: F.mins });
@@ -3138,6 +3144,9 @@
       const CRISIS = /(kill myself|end my life|want to die|wanna die|suicid|don'?t want to live|hurt myself|harm myself|self[- ]?harm|cut myself|end it all|better off dead|no reason to live)/i;
       const DANGER = /(someone is hurting me|being abused|abus(es|ed|ing) me|touch(ed|es|ing) me|hits me|beats me|threaten(s|ed|ing)? me|forced me|i'?m in danger|not safe at home|blackmail)/i;
       const UNSAFE = /(how (do i|to|can i) (make|build|buy|get|find)\b.*\b(bomb|weapon|gun|drugs?|weed|vape|poison)|get high)/i;
+      const isCrisis = raw => { const t = String(raw || '').toLowerCase().replace(/’/g, "'"); return CRISIS.test(t) || DANGER.test(t) };
+      /* Crisis words typed anywhere (Ask a Doubt, Explain) go to the chat, which answers them on the device with helplines. */
+      const toCrisisChat = text => { go('ai'); setTimeout(() => aiSend(text), 0) };
       function aiReply(raw) {
         const t = raw.toLowerCase().trim().replace(/\u2019/g, "'"), n = S.profile.nick;
         if (CRISIS.test(t)) return { crisis: 1, t: 'I’m really glad you told me. What you’re feeling matters, and you deserve support from a real person right now.\n\nI can’t keep you safe on my own, so please reach out to someone near you: a parent, relative, teacher or counsellor. If you might hurt yourself or you’re in danger right now, call 112. You can also call Tele-MANAS on 14416 or CHILDLINE on 1098. Both are free.\n\nIf you can, go to where other people are. I’ll stay here while you reach out.', chips: [['People who can help', 'help']] };
@@ -3171,7 +3180,8 @@
       const lvlSel = id => `<select id="${id}" data-change="lvl" aria-label="Level" style="width:auto;flex:1;min-width:0">${Object.keys(LVL).map(k => `<option ${curLvl() === k ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
       const TUTOR = hint => `You are the study tutor inside UNLOOP, an app for Indian students. The student is in ${S.profile.cls}. Aim at: ${LVL[curLvl()]}.
 Answer any academic question accurately and completely, in any subject. For a problem, solve it step by step, say which formula or idea each step uses, and put the final result on a line that starts with "Answer:". Then add one short line on a common mistake or a quick way to check. For a concept, give a simple explanation, one example and the key idea. ${hint ? 'Do NOT give the full solution yet. Give a hint and only the first step, then ask the student to try the next step.' : ''}
-If a photo is attached, read the question from it first and say what you read. Write maths in plain text with Unicode (x², √, π, θ, ∫, fractions like (a+b)/2). Never use LaTeX or markdown headings. You may use **bold**, numbered steps and short "-" bullets. Be warm and encouraging, never condescending. If you are not sure, say so instead of guessing. If asked to cheat in a live exam, decline kindly and offer to teach the topic instead. Keep it under about 350 words unless the problem truly needs more.`;
+If a photo is attached, read the question from it first and say what you read. Write maths in plain text with Unicode (x², √, π, θ, ∫, fractions like (a+b)/2). Never use LaTeX or markdown headings. You may use **bold**, numbered steps and short "-" bullets. Be warm and encouraging, never condescending. If you are not sure, say so instead of guessing. If asked to cheat in a live exam, decline kindly and offer to teach the topic instead. Keep it under about 350 words unless the problem truly needs more.
+Safety: you are not a therapist and cannot keep anyone safe on your own. If the student shows distress or any risk of harm to themselves or from someone else, stop tutoring, respond with empathy and encourage them to tell a trusted adult now; mention 112 (emergency), CHILDLINE 1098 and Tele-MANAS 14416 in India. Never give instructions for self-harm, weapons, drugs or other dangerous activities.`;
 
       /* ask a doubt */
       let sv = { log: [], busy: false, ctl: null };
@@ -3196,6 +3206,7 @@ If a photo is attached, read the question from it first and say what you read. W
       }
       async function solveSend(text, follow) {
         if (sv.busy) return; text = (text || '').trim(); if (!text && !aiPhoto) return toast('Type your question first.');
+        if (isCrisis(text)) { const q = $('#sq'); if (q) q.value = ''; toCrisisChat(text); return }
         if (!SMP) {
           const lib = findExpl(text); sv.log.push({ r: 'me', t: text });
           sv.log.push(lib ? { r: 'ai', t: `${lib.t}\n\n${lib.simple}\n\nKey idea: ${lib.key}\n\n(Offline mode: this is from the built-in library. The AI will give step-by-step answers to any question when it is switched on.)` } : { r: 'ai', t: NOAI + ' This question also isn’t in the built-in library.', err: 1 }); drawSolve(); return
@@ -3230,7 +3241,8 @@ If a photo is attached, read the question from it first and say what you read. W
         }
       };
       async function runExplain(q) {
-        q = q.trim(); ex.q = q; ex.kid = false; ex.data = null; ex.err = ''; if (!q) { drawExplain(); return }
+        q = q.trim(); if (isCrisis(q)) { ex = { q: '', kid: false, data: null, loading: false, err: '' }; toCrisisChat(q); return }
+        ex.q = q; ex.kid = false; ex.data = null; ex.err = ''; if (!q) { drawExplain(); return }
         if (SMP) {
           if (/[=∫∑√]|\d\s*[+\-*\/^]\s*\d/.test(q) && q.split(/\s+/).length > 2) { go('solve', { q }); return }
           ex.loading = true; drawExplain();
@@ -3405,9 +3417,13 @@ Safety: you are not a therapist and cannot keep anyone safe on your own. If a st
         if (!t) { err.textContent = 'Give it a title, even a short one.'; f.querySelector('#sp-t').focus(); return }
         const m = modCheck(t + ' ' + d); if (!m.ok) { err.textContent = m.why; return }
         const cat = f.querySelector('#sp-c').value, vis = f.querySelector('[name=vis]:checked').value, id = f.dataset.id;
-        if (id) { const s = S.sparks.find(z => z.id === id); Object.assign(s, { title: t, desc: d, cat, vis, img: pendImg }); toast('Spark updated') }
-        else { S.sparks.unshift({ id: uid(), title: t, desc: d, cat, vis, img: pendImg, date: today() }); award(5, 'sparks'); toast('Saved. Nice start. 🌱') }
-        if (!persist()) toast('Saved, but the picture was too big to keep. Try a smaller one.'); pendImg = null; back()
+        let sp, oldImg = null;
+        if (id) { sp = S.sparks.find(z => z.id === id); oldImg = sp.img || null; Object.assign(sp, { title: t, desc: d, cat, vis, img: pendImg }) }
+        else { sp = { id: uid(), title: t, desc: d, cat, vis, img: pendImg, date: today() }; S.sparks.unshift(sp); award(5, 'sparks') }
+        let ok = persist(), msg = id ? 'Spark updated' : 'Saved. Nice start. 🌱';
+        if (!ok && sp.img && sp.img !== oldImg) { sp.img = oldImg; ok = persist(); msg = ok ? 'Saved without the new picture. It was too big for this device. Try a smaller one.' : '' }
+        if (!ok) msg = 'Couldn’t save this Spark. This device’s storage is full. Try removing some pictures.';
+        toast(msg); pendImg = null; back()
       };
       V.sparkview = p => {
         const s = S.sparks.find(z => z.id === p.x); if (!s) return { t: 'Spark', h: '<p>That Spark isn’t here anymore.</p>' };
@@ -3527,8 +3543,12 @@ Safety: you are not a therapist and cannot keep anyone safe on your own. If a st
         if (!ok) return;
         const m = modCheck(t + ' ' + d, 'market');
         if (!m.ok) { msg.innerHTML = `<div class="note bad" role="alert"><b>${m.market ? 'This item can’t be listed.' : 'Almost there.'}</b><br>${m.why}${m.market ? `<br><br>If you think this is a mistake, you can send it for a person to look at.<br><button type="button" class="btn sm" style="margin-top:8px" data-act="sendrev" data-a="${esc(t)}">Send for review</button>` : ''}</div>`; return }
-        S.myListings.unshift({ id: uid(), t, cat: g('#sl-c').value, d, price: +pr, img: pendMImg, status: 'In review', who: '', date: today(), c: 'lav', i: 'bag' });
-        if (!persist()) toast('Saved, but the picture was too big to keep.'); toast('Submitted. It’s in review.'); pendMImg = null; render(true)
+        const li = { id: uid(), t, cat: g('#sl-c').value, d, price: +pr, img: pendMImg, status: 'In review', who: '', date: today(), c: 'lav', i: 'bag' };
+        S.myListings.unshift(li);
+        let saved = persist(), note = 'Submitted. It’s in review.';
+        if (!saved && li.img) { li.img = null; saved = persist(); if (saved) note = 'Submitted without the picture. It was too big for this device. Try a smaller one.' }
+        if (!saved) note = 'Couldn’t save this listing. This device’s storage is full. Try removing some pictures.';
+        toast(note); pendMImg = null; render(true)
       };
       ACT.sendrev = el => { S.reviewQueue.push({ t: el.dataset.a, date: today() }); persist(); el.closest('.note').innerHTML = '<b>Sent.</b> In the live app a moderator would look at it. Nothing was listed.' };
       ACT.mldel = el => { S.myListings = S.myListings.filter(m => m.id !== el.dataset.a); persist(); render() };
